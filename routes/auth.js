@@ -1,10 +1,14 @@
 var express = require("express");
 var router = express.Router();
 let userController = require('../controllers/users')
-let { RegisterValidator, validationResult } = require('../utils/validatorHandler')
+let { RegisterValidator, ChangePasswordValidator, validationResult } = require('../utils/validatorHandler')
 let { CheckLogin } = require('../utils/authHandler')
 let jwt = require('jsonwebtoken')
 let fs = require('fs')
+let path = require('path')
+
+let privateKey = fs.readFileSync(path.join(__dirname, '../private.key'), 'utf8');
+let publicKey = fs.readFileSync(path.join(__dirname, '../public.key'), 'utf8');
 
 router.post('/register', RegisterValidator, validationResult, async function (req, res, next) {
     try {
@@ -35,10 +39,10 @@ router.post('/login', async function (req, res, next) {
             return;
         }
         let token = jwt.sign({
-            id:result._id
-        },'secretKey',{
-            expiresIn:'1d',
-            algorithm:'RS256'
+            id: result._id
+        }, privateKey, {
+            expiresIn: '1d',
+            algorithm: 'RS256'
         })
         res.cookie("LOGIN_NNPTUD_S3", token, {
             maxAge: 24 * 60 * 60 * 1000,
@@ -60,6 +64,21 @@ router.post('/logout', CheckLogin, function (req, res, next) {
         httpOnly: true
     })
     res.send("da logout ")
+})
+
+router.post('/changepassword', CheckLogin, ChangePasswordValidator, validationResult, async function (req, res, next) {
+    try {
+        let user = req.user;
+        let { oldPassword, newPassword } = req.body;
+        let isMatch = await userController.CompareLogin(user, oldPassword);
+        if (!isMatch) {
+            return res.status(403).send({ message: "Mat khau cu khong chinh xac" });
+        }
+        await userController.ChangePassword(user, newPassword);
+        res.send({ message: "Doi mat khau thanh cong" });
+    } catch (err) {
+        res.status(400).send({ message: err.message });
+    }
 })
 
 module.exports = router;
